@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cumpleaños Olivia y Emiliano - Retro Game</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js (Audio) -->
+    <script src="https://unpkg.com/tone@14.8.49/build/Tone.js"></script>
+    
+    <style>
+        /* Fuente Pixelada */
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #0f0f1a;
+            color: #e0e0e0;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        /* UI Retro */
+        .retro-container {
+            background-color: #2a4066;
+            border: 4px solid #000;
+            box-shadow: 6px 6px 0px #0a1018;
+            image-rendering: pixelated;
+        }
+
+        .retro-button {
+            transition: all 0.1s;
+            border: 4px solid #000;
+            box-shadow: 4px 4px 0px #0a1018;
+            cursor: pointer;
+            text-transform: uppercase;
+            position: relative;
+        }
+
+        .retro-button:active:not(:disabled) {
+            box-shadow: 0px 0px 0px #0a1018;
+            transform: translate(4px, 4px);
+        }
+
+        .retro-button:disabled {
+            background-color: #333 !important;
+            color: #666 !important;
+            border-color: #444;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .retro-input {
+            background-color: #ccc;
+            color: #000;
+            border: 4px solid #000;
+            box-shadow: 4px 4px 0px #0a1018;
+            font-family: 'Press Start 2P', cursive;
+        }
+
+        /* Animaciones */
+        .blinking { animation: blinker 1s step-end infinite; }
+        @keyframes blinker { 50% { opacity: 0; } }
+
+        .slide-in { animation: slideIn 0.5s ease-out; }
+        @keyframes slideIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* Mini-Juego Barra */
+        .game-bar-container {
+            width: 100%;
+            height: 30px;
+            background: #333;
+            border: 2px solid white;
+            position: relative;
+            overflow: hidden;
+        }
+        .target-zone {
+            position: absolute;
+            height: 100%;
+            width: 40px;
+            background: #00ff00;
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0.7;
+        }
+        .moving-cursor {
+            position: absolute;
+            height: 100%;
+            width: 10px;
+            background: #ff0000;
+            left: 0;
+            top: 0;
+        }
+
+        /* Efecto CRT */
+        .crt::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        #bg-canvas { position: fixed; top: 0; left: 0; z-index: -10; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 crt">
+    
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- PANTALLAS DEL JUEGO -->
+    <main id="game-container" class="w-full max-w-lg retro-container p-6 relative z-10 bg-blue-700">
+        
+        <!-- PANTALLA 0: BIENVENIDA -->
+        <div id="screen-welcome" class="text-center slide-in">
+            <h1 class="text-[10px] text-yellow-200 mb-6 tracking-widest">EVENTO PRIVADO</h1>
+            
+            <div class="bg-black border-4 border-white p-6 mb-8 transform -rotate-1 shadow-lg">
+                <h2 class="text-xl lg:text-3xl text-yellow-400 leading-snug mb-2 blinking">OLIVIA Y<br>EMILIANO</h2>
+                <div class="h-1 w-full bg-red-500 mb-4"></div>
+                <p class="text-[10px] text-white leading-loose">
+                    "Gracias por venir a nuestro cumple."<br><br>
+                    Tenemos un desafío retro para ti.
+                </p>
+            </div>
+
+            <button onclick="goToInputScreen()" class="retro-button w-full bg-green-500 text-black py-4 hover:bg-green-400 text-xs font-bold">
+                PRESIONA START ▶
+            </button>
+        </div>
+
+        <!-- PANTALLA 1: DATOS -->
+        <div id="screen-start" class="text-center hidden slide-in">
+            <h1 class="text-lg mb-6 text-yellow-300 drop-shadow-md">🕹️ RETRO QUEST 🕹️</h1>
+            
+            <div class="bg-blue-900 p-4 border-2 border-black mb-6 text-left">
+                <p class="text-[10px] mb-2 text-yellow-200">PLAYER NAME:</p>
+                <input type="text" id="player-name" placeholder="Tu Nombre..." class="retro-input w-full p-3 text-xs focus:outline-none uppercase" maxlength="15">
+            </div>
+
+            <div class="text-[9px] mb-6 p-3 border-2 border-white bg-black text-gray-300 leading-relaxed text-left">
+                <p class="mb-2 text-white text-xs">ℹ️ REGLAS:</p>
+                <ul class="list-disc pl-4 space-y-2">
+                    <li>10 Preguntas Aleatorias.</li>
+                    <li>Tienes <span class="text-yellow-400">3 Pistas</span> por nivel.</li>
+                    <li>Costo: <span class="text-red-400">-0.1 pts</span> por pista usada.</li>
+                </ul>
+            </div>
+
+            <button onclick="startGame()" class="retro-button w-full bg-yellow-400 text-black py-4 hover:bg-yellow-300 text-xs font-bold">
+                ¡LET'S GO!
+            </button>
+        </div>
+
+        <!-- PANTALLA 2: TRAMPA CONSUELO -->
+        <div id="screen-consuelo-check" class="text-center hidden slide-in">
+            <h2 class="text-xs text-yellow-300 mb-6 leading-relaxed">¿QUIERES SALTAR EL RETO?</h2>
+            <p class="text-[10px] mb-8 leading-loose">
+                Puedes llevarte el Premio Consuelo ahora mismo.
+            </p>
+            
+            <button onclick="playConsolationPrize()" class="retro-button w-full mb-4 bg-gray-300 text-black py-3 hover:bg-white text-[10px]">
+                SÍ, DAME EL PREMIO FÁCIL
+            </button>
+            <button onclick="skipConsolationPrize()" class="retro-button w-full bg-red-500 text-white py-3 hover:bg-red-400 text-[10px]">
+                NO, QUIERO EL MAYOR (10.0)
+            </button>
+        </div>
+
+        <!-- PANTALLA 3: JUEGO CONSUELO -->
+        <div id="screen-consuelo-play" class="text-center hidden">
+            <h2 class="text-xs text-yellow-300 mb-6">ELIGE TU SUERTE</h2>
+            <div class="flex justify-center gap-4 mb-6">
+                <button onclick="loseConsolationPrize(1)" class="retro-button text-4xl p-4 bg-indigo-500 hover:bg-indigo-400">🎁</button>
+                <button onclick="loseConsolationPrize(2)" class="retro-button text-4xl p-4 bg-indigo-500 hover:bg-indigo-400">🎁</button>
+            </div>
+            <p id="consuelo-result" class="text-[9px] text-red-300 hidden mb-4 leading-relaxed bg-black border border-red-500 p-2"></p>
+            <button id="consuelo-continue-btn" onclick="skipConsolationPrize()" class="retro-button w-full bg-green-500 text-black py-3 hidden text-[10px]">
+                JUGAR DE VERDAD
+            </button>
+        </div>
+
+        <!-- PANTALLA 4: QUIZ (MAIN) -->
+        <div id="screen-quiz" class="hidden">
+            <div class="flex justify-between items-end mb-4 border-b-4 border-black pb-2">
+                <span class="text-yellow-300 text-[10px]" id="quiz-title">NIVEL 1</span>
+                <span class="text-[9px] text-red-300" id="penalty-display">PENAL: 0.0</span>
+            </div>
+            
+            <div class="bg-black border-2 border-white p-4 mb-4 min-h-[70px] flex items-center justify-center">
+                <p class="text-[11px] text-center leading-relaxed text-white" id="question-text">...</p>
+            </div>
+            
+            <!-- Lista de Pistas Usadas -->
+            <div id="active-hints-container" class="space-y-1 mb-4">
+                <!-- Se llenan con JS -->
+            </div>
+
+            <div id="options-container" class="space-y-2 mb-4"></div>
+            
+            <div class="flex gap-2 mt-4">
+                <button id="hint-button" onclick="useHint()" class="retro-button w-1/3 bg-purple-700 text-white py-2 text-[8px] hover:bg-purple-600 flex flex-col items-center justify-center leading-tight">
+                    <span>💡 PISTA</span>
+                    <span class="text-[7px] text-yellow-200">(-0.1)</span>
+                    <span id="hints-left-text" class="text-[7px] mt-1">(3 rest.)</span>
+                </button>
+                <button onclick="handleAnswer()" class="retro-button w-2/3 bg-red-600 text-white py-2 text-[10px] hover:bg-red-500">
+                    CONFIRMAR
+                </button>
+            </div>
+        </div>
+
+        <!-- PANTALLA 5: FINAL ROUND (CAJAS) -->
+        <div id="screen-final-game" class="text-center hidden">
+            <h2 class="text-xs text-yellow-300 mb-4 blinking">BONUS STAGE</h2>
+            <p class="text-[9px] mb-6">Encuentra el item secreto:</p>
+
+            <div id="gift-options" class="grid grid-cols-2 gap-4">
+                <button onclick="handleFinalGift(1)" class="retro-button text-3xl p-4 bg-green-700 hover:bg-green-600">📦</button>
+                <button onclick="handleFinalGift(2)" class="retro-button text-3xl p-4 bg-blue-700 hover:bg-blue-600">💎</button>
+                <button onclick="handleFinalGift(3)" class="retro-button text-3xl p-4 bg-red-700 hover:bg-red-600">🗝️</button>
+                <button onclick="handleFinalGift(4)" class="retro-button text-3xl p-4 bg-yellow-700 hover:bg-yellow-600">📀</button>
+            </div>
+            
+            <div id="gift-message" class="hidden mt-4 bg-black border-2 border-white p-3 text-yellow-300 text-[10px] leading-relaxed"></div>
+            
+            <button id="final-continue-btn" onclick="showScore()" class="retro-button w-full bg-green-500 text-black py-3 mt-6 hidden text-[10px]">
+                VER RESULTADO
+            </button>
+        </div>
+
+        <!-- PANTALLA 6: RESULTADO (PRIMERO) -->
+        <div id="screen-result" class="text-center hidden slide-in">
+            <h2 class="text-sm text-green-400 mb-4">¡GAME OVER!</h2>
+            
+            <div class="bg-yellow-400 text-black p-4 border-4 border-black mb-4 transform rotate-1 shadow-lg">
+                <p class="text-[9px] mb-2">SCORE FINAL</p>
+                <p class="text-4xl font-bold tracking-tighter" id="final-score">9.99</p>
+                <p class="text-[8px] mt-1 text-red-900 font-bold" id="penalty-summary"></p>
+            </div>
+            
+            <div class="bg-red-900 p-2 border-2 border-red-500 mb-4 text-[9px] leading-relaxed text-white text-left">
+                <p class="text-yellow-300 font-bold mb-1">⚠️ ERROR DE SISTEMA</p>
+                Puntaje demasiado alto. El sistema restó puntos automáticamente.<br>
+                <span class="italic text-gray-400">¡El Yeti te robó el 10.0!</span>
+            </div>
+
+            <button onclick="startMiniGame()" class="retro-button w-full bg-blue-500 text-white py-3 text-[10px] blinking border-yellow-400 border-4">
+                ¡JUGAR ÚLTIMA CHANCE!
+            </button>
+        </div>
+
+        <!-- PANTALLA 7: MINI-JUEGO EXTRA (MOVIMIENTO) -->
+        <div id="screen-extra-game" class="text-center hidden">
+            <h2 class="text-xs text-yellow-300 mb-2">¡ÚLTIMA OPORTUNIDAD!</h2>
+            <p class="text-[9px] mb-6">Detén la barra en la zona verde para ganar.</p>
+
+            <div class="bg-black p-4 border-4 border-gray-600 mb-6">
+                <div class="game-bar-container">
+                    <div class="target-zone"></div>
+                    <div id="game-cursor" class="moving-cursor"></div>
+                </div>
+            </div>
+
+            <p id="minigame-msg" class="text-[10px] h-8 text-white mb-4"></p>
+
+            <button id="stop-btn" onclick="stopMiniGame()" class="retro-button w-full bg-red-600 text-white py-6 text-sm font-bold">
+                ¡STOP!
+            </button>
+            
+            <button id="claim-prize-btn" onclick="claimFinalPrize()" class="retro-button w-full bg-yellow-400 text-black py-3 hidden text-[10px]">
+                ABRIR PREMIO
+            </button>
+        </div>
+
+        <!-- PANTALLA 8: VENTA FINAL (MARKETING) -->
+        <div id="screen-final-offer" class="text-center hidden slide-in">
+            <h2 class="text-sm text-yellow-300 mb-4">LO SENTIMOS...</h2>
+            
+            <div class="p-4 bg-black border border-white mb-6 text-[10px] leading-relaxed">
+                <p class="text-white mb-2">¡La caja estaba vacía!</p>
+                <p class="text-gray-400">Parece que hoy no es día de premios, pero gracias por jugar en el cumple de Olivia y Emiliano.</p>
+            </div>
+
+            <!-- SECCIÓN DE VENTA -->
+            <div class="bg-gradient-to-br from-gray-800 to-black border-2 border-yellow-500 p-6 rounded shadow-2xl relative overflow-hidden mb-6">
+                <!-- Brillo decorativo -->
+                <div class="absolute top-0 right-0 -mr-4 -mt-4 w-16 h-16 bg-yellow-500 rounded-full opacity-20 blur-xl"></div>
+                
+                <h3 class="text-yellow-400 text-xs font-bold mb-4 uppercase tracking-wider">Lleva la diversión a tu evento</h3>
+                
+                <p class="text-[9px] text-gray-300 mb-4 leading-relaxed font-sans">
+                    Desarrollo experiencias digitales interactivas y videojuegos personalizados para 
+                    <span class="text-white font-bold">Bodas, XV Años y Eventos Corporativos</span>.
+                </p>
+
+                <div class="bg-white/10 p-3 rounded border border-white/20 mb-4">
+                    <p class="text-[8px] uppercase text-gray-400 mb-1">Oferta Especial</p>
+                    <p class="text-white text-xs font-mono tracking-widest">CÓDIGO: <span class="text-green-400 font-bold bg-black px-2 py-1 rounded">CUMPLE</span></p>
+                </div>
+
+                <a href="https://instagram.com/hache.ar" target="_blank" class="block w-full bg-white text-black font-bold py-3 text-[10px] rounded hover:bg-gray-200 transition-colors uppercase">
+                    Contactar en @hache.ar ↗
+                </a>
+            </div>
+
+            <button onclick="resetGame()" class="retro-button w-full bg-blue-600 text-white py-3 text-[10px]">
+                VOLVER A JUGAR
+            </button>
+        </div>
+
+    </main>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
+
+        // CONFIGURACIÓN (Opcional)
+        const firebaseConfig = {}; // Agregar si se desea persistencia
+        let db = null;
+        if (Object.keys(firebaseConfig).length > 0) {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+            } catch (e) {}
+        }
+
+        // --- DATA DE PREGUNTAS (15 Total - Selecciona 9) ---
+        // Estructura: hints: ["Pista 1", "Pista 2", "Pista 3"]
+        const TRIVIA_POOL = [
+            { 
+                q: "¿Nombre del hermano de Mario?", type: "mcq", options: ["Wario", "Luigi", "Toad"], correct: "Luigi",
+                hints: ["Usa ropa de color verde.", "Es más alto que Mario.", "Su nombre empieza con L."]
+            },
+            { 
+                q: "¿Qué come Pac-Man para atacar?", type: "mcq", options: ["Cerezas", "Pizzas", "Power Pellets"], correct: "Power Pellets",
+                hints: ["Están en las esquinas del laberinto.", "Son bolas grandes y brillantes.", "Hacen a los fantasmas azules."]
+            },
+            { 
+                q: "Nombre del erizo azul de SEGA.", type: "write", correct: "SONIC",
+                hints: ["Es conocido por su velocidad.", "Colecciona anillos dorados.", "Empieza con S y tiene 5 letras."]
+            },
+            { 
+                q: "¿Primera consola de Nintendo (8-bits)?", type: "mcq", options: ["NES", "SNES", "Wii"], correct: "NES",
+                hints: ["Salió en los años 80.", "En Japón se llama Famicom.", "Sus siglas son Nintendo Entertainment System."]
+            },
+            { 
+                q: "¿Verdadero o Falso? Zelda es la princesa.", type: "mcq", options: ["Verdadero", "Falso"], correct: "Verdadero",
+                hints: ["El juego se llama 'La Leyenda de...'", "El héroe que controlas es Link.", "Ella posee la Trifuerza de la Sabiduría."]
+            },
+            { 
+                q: "Completa: 'It's a me, ______!'", type: "write", correct: "MARIO",
+                hints: ["Frase icónica de Nintendo.", "Lo dice un fontanero.", "Empieza con M."]
+            },
+            { 
+                q: "¿Qué Pokémon es el #025?", type: "mcq", options: ["Charmander", "Pikachu", "Bulbasaur"], correct: "Pikachu",
+                hints: ["Es el compañero de Ash.", "Es tipo Eléctrico.", "Es amarillo con mejillas rojas."]
+            },
+            { 
+                q: "¿Villano principal de Donkey Kong Country?", type: "mcq", options: ["King K. Rool", "Bowser", "Eggman"], correct: "King K. Rool",
+                hints: ["Es un reptil.", "Es un cocodrilo rey.", "Roba las bananas de DK."]
+            },
+            { 
+                q: "Juego de encajar bloques cayendo.", type: "write", correct: "TETRIS",
+                hints: ["Creado en Rusia.", "Tiene una música muy pegajosa.", "Empieza con T."]
+            },
+            { 
+                q: "¿Qué lanza Ryu al gritar 'Hadouken'?", type: "mcq", options: ["Fuego", "Energía", "Patada"], correct: "Energía",
+                hints: ["Es una bola azul.", "Se hace con las manos.", "Es icónico de Street Fighter."]
+            },
+            { 
+                q: "¿Color de la gorra de Link (clásico)?", type: "mcq", options: ["Verde", "Roja", "Azul"], correct: "Verde",
+                hints: ["Es el color del bosque.", "Igual que Peter Pan.", "Combina con su túnica."]
+            },
+            { 
+                q: "¿Personaje principal de Halo?", type: "mcq", options: ["Master Chief", "Doom Guy", "Samus"], correct: "Master Chief",
+                hints: ["Es un Spartan.", "Lleva armadura verde.", "Su número es 117."]
+            },
+            { 
+                q: "¿Quién secuestra a Peach?", type: "mcq", options: ["Bowser", "Wario", "Ganon"], correct: "Bowser",
+                hints: ["Es el Rey de los Koopas.", "Escupe fuego.", "Es una tortuga gigante."]
+            },
+            { 
+                q: "¿Objeto para crecer en Mario?", type: "mcq", options: ["Hongo", "Flor", "Estrella"], correct: "Hongo",
+                hints: ["Es rojo con puntos blancos.", "Es un alimento.", "Super Mushroom."]
+            },
+            { 
+                q: "¿Nombre del fantasma rojo de Pac-Man?", type: "mcq", options: ["Blinky", "Pinky", "Clyde"], correct: "Blinky",
+                hints: ["Es el líder.", "Su nombre empieza con B.", "Es el que te persigue más agresivo."]
+            }
+        ];
+
+        const FINAL_QUESTION = { q: "JUEGO FINAL", type: "final", correct: "X", hints: [] };
+
+        // ESTADO GLOBAL
+        let state = {
+            questions: [],
+            currentQ: 0,
+            score: 0,
+            penalty: 0.0,
+            name: "",
+            selectedOpt: null,
+            hintsUsedInCurrentQ: 0 // 0, 1, 2, 3
+        };
+
+        let miniGame = {
+            active: false,
+            pos: 0,
+            direction: 1,
+            speed: 2,
+            animId: null
+        };
+
+        const screens = {
+            welcome: document.getElementById('screen-welcome'),
+            start: document.getElementById('screen-start'),
+            consueloCheck: document.getElementById('screen-consuelo-check'),
+            consueloPlay: document.getElementById('screen-consuelo-play'),
+            quiz: document.getElementById('screen-quiz'),
+            final: document.getElementById('screen-final-game'),
+            result: document.getElementById('screen-result'),
+            extra: document.getElementById('screen-extra-game'),
+            offer: document.getElementById('screen-final-offer')
+        };
+
+        // --- AUDIO ---
+        let synth = null;
+        async function initAudio() {
+            if(!synth) {
+                await Tone.start();
+                synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                synth.volume.value = -8;
+            }
+        }
+        function playSound(type) {
+            if(!synth) return;
+            try {
+                if(type === 'coin') synth.triggerAttackRelease(["C5", "G5"], "16n");
+                if(type === 'error') synth.triggerAttackRelease(["C3", "A2"], "8n");
+                if(type === 'win') synth.triggerAttackRelease(["C4", "E4", "G4", "C5"], "8n");
+                if(type === 'click') synth.triggerAttackRelease("G4", "32n");
+                if(type === 'stop') synth.triggerAttackRelease("C6", "32n");
+            } catch(e) {}
+        }
+
+        // --- LOGICA PRINCIPAL ---
+        function shuffle(arr) { return arr.sort(() => Math.random() - 0.5); }
+
+        function prepareGame() {
+            const shuffled = shuffle([...TRIVIA_POOL]);
+            state.questions = shuffled.slice(0, 9);
+            state.questions.push(FINAL_QUESTION);
+            state.currentQ = 0;
+            state.score = 0;
+            state.penalty = 0.0;
+        }
+
+        window.goToInputScreen = async function() { await initAudio(); playSound('coin'); changeScreen('start'); }
+        
+        window.startGame = function() {
+            const inp = document.getElementById('player-name');
+            if(inp.value.trim().length < 2) { alert("Nombre requerido"); return; }
+            state.name = inp.value.trim();
+            prepareGame();
+            playSound('click');
+            changeScreen('consueloCheck');
+        };
+
+        window.playConsolationPrize = function() { playSound('click'); changeScreen('consueloPlay'); };
+        window.skipConsolationPrize = function() { playSound('coin'); loadQuestion(); };
+        window.loseConsolationPrize = function(n) {
+            playSound('error');
+            const res = document.getElementById('consuelo-result');
+            res.classList.remove('hidden');
+            res.innerHTML = `CAJA ${n} VACÍA.<br>Debes jugar para ganar.`;
+            document.getElementById('consuelo-continue-btn').classList.remove('hidden');
+        };
+
+        function loadQuestion() {
+            // Resetear estado de pregunta
+            state.hintsUsedInCurrentQ = 0;
+            document.getElementById('active-hints-container').innerHTML = '';
+            
+            const hintBtn = document.getElementById('hint-button');
+            hintBtn.disabled = false;
+            hintBtn.className = "retro-button w-1/3 bg-purple-700 text-white py-2 text-[8px] hover:bg-purple-600 flex flex-col items-center justify-center leading-tight";
+            document.getElementById('hints-left-text').innerText = "(3 rest.)";
+
+            // Actualizar Score UI
+            document.getElementById('penalty-display').innerText = `PENAL: -${state.penalty.toFixed(1)}`;
+
+            if(state.currentQ >= state.questions.length) {
+                // Should not happen via flow, handled in question logic
+                return;
+            }
+
+            const q = state.questions[state.currentQ];
+            if(q.type === 'final') { changeScreen('final'); return; }
+
+            changeScreen('quiz');
+            document.getElementById('quiz-title').innerText = `NIVEL ${state.currentQ + 1}/10`;
+            document.getElementById('question-text').innerText = q.q;
+
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+            state.selectedOpt = null;
+
+            if(q.type === 'write') {
+                container.innerHTML = `<input type="text" id="quiz-input" class="retro-input w-full p-3 uppercase text-center" placeholder="...">`;
+            } else {
+                q.options.forEach(opt => {
+                    const btn = document.createElement('button');
+                    btn.className = "retro-button w-full bg-gray-200 text-black py-2 hover:bg-white text-[10px] text-left px-4";
+                    btn.innerText = opt;
+                    btn.onclick = () => selectOption(btn, opt);
+                    container.appendChild(btn);
+                });
+            }
+        }
+
+        window.selectOption = function(btn, txt) {
+            playSound('click');
+            const btns = document.querySelectorAll('#options-container button');
+            btns.forEach(b => b.classList.replace('bg-yellow-400', 'bg-gray-200'));
+            btn.classList.replace('bg-gray-200', 'bg-yellow-400');
+            state.selectedOpt = txt;
+        };
+
+        window.handleAnswer = function() {
+            const q = state.questions[state.currentQ];
+            let ans = "";
+            if(q.type === 'write') ans = document.getElementById('quiz-input').value.trim().toUpperCase();
+            else ans = state.selectedOpt;
+
+            if(!ans) return;
+
+            if(ans === q.correct.toUpperCase()) {
+                state.score++;
+                playSound('coin');
+            } else {
+                playSound('error');
+            }
+            state.currentQ++;
+            setTimeout(loadQuestion, 200);
+        };
+
+        window.useHint = function() {
+            const q = state.questions[state.currentQ];
+            if(state.hintsUsedInCurrentQ >= 3) return;
+
+            // Penalización
+            state.penalty += 0.1;
+            document.getElementById('penalty-display').innerText = `PENAL: -${state.penalty.toFixed(1)}`;
+
+            // Mostrar Pista
+            const hintText = q.hints[state.hintsUsedInCurrentQ];
+            const div = document.createElement('div');
+            div.className = "bg-yellow-100 text-black text-[9px] p-2 border border-yellow-500 rounded text-center";
+            div.innerText = `💡 Pista ${state.hintsUsedInCurrentQ + 1}: ${hintText}`;
+            document.getElementById('active-hints-container').appendChild(div);
+
+            state.hintsUsedInCurrentQ++;
+
+            // Actualizar botón
+            const left = 3 - state.hintsUsedInCurrentQ;
+            document.getElementById('hints-left-text').innerText = `(${left} rest.)`;
+            
+            if(left === 0) {
+                const btn = document.getElementById('hint-button');
+                btn.disabled = true;
+                btn.classList.replace('bg-purple-700', 'bg-gray-600');
+            }
+        };
+
+        window.handleFinalGift = function(n) {
+            playSound('win');
+            const msg = document.getElementById('gift-message');
+            msg.classList.remove('hidden');
+            msg.innerHTML = `ITEM ${n}: <span class="text-white">LLAVE MAESTRA</span>`;
+            document.getElementById('final-continue-btn').classList.remove('hidden');
+        };
+
+        window.showScore = function() {
+            playSound('error');
+            changeScreen('result');
+            
+            let finalScore = state.score - state.penalty;
+            if(finalScore >= 10) finalScore = 9.99; // Rigged
+            if(finalScore < 0) finalScore = 0;
+
+            document.getElementById('final-score').innerText = finalScore.toFixed(2);
+            document.getElementById('penalty-summary').innerText = `Pistas usadas (Desc. -${state.penalty.toFixed(1)})`;
+            
+            // Guardar en Firebase (Silencioso)
+            if(db) {
+                try { addDoc(collection(db, "winners"), { name: state.name, score: finalScore, time: serverTimestamp() }); } catch(e){}
+            }
+        };
+
+        // --- MINI JUEGO EXTRA ---
+        window.startMiniGame = function() {
+            changeScreen('extra');
+            miniGame.active = true;
+            miniGame.pos = 0;
+            miniGame.speed = 3; // Velocidad inicial
+            loopMiniGame();
+        };
+
+        function loopMiniGame() {
+            if(!miniGame.active) return;
+            
+            const cursor = document.getElementById('game-cursor');
+            
+            miniGame.pos += miniGame.speed * miniGame.direction;
+
+            if(miniGame.pos >= 98 || miniGame.pos <= 0) {
+                miniGame.direction *= -1;
+            }
+
+            cursor.style.left = miniGame.pos + "%";
+            miniGame.animId = requestAnimationFrame(loopMiniGame);
+        }
+
+        window.stopMiniGame = function() {
+            if(!miniGame.active) return;
+            miniGame.active = false;
+            cancelAnimationFrame(miniGame.animId);
+            playSound('stop');
+
+            const msg = document.getElementById('minigame-msg');
+            const btnStop = document.getElementById('stop-btn');
+            const btnClaim = document.getElementById('claim-prize-btn');
+
+            // Zona ganadora aprox 40% a 60% (target zone css is 40px centered, aprox logic)
+            // Visualmente es centro. Logicamente:
+            if(miniGame.pos > 40 && miniGame.pos < 60) {
+                playSound('win');
+                msg.innerText = "¡IMPRESIONANTE! ¡HAS GANADO!";
+                msg.className = "text-xs text-green-400 mb-4 font-bold blinking";
+                btnStop.classList.add('hidden');
+                btnClaim.classList.remove('hidden');
+            } else {
+                playSound('error');
+                msg.innerText = "FALLASTE. INTÉNTALO DE NUEVO.";
+                msg.className = "text-[10px] text-red-400 mb-4";
+                setTimeout(() => {
+                    miniGame.active = true;
+                    loopMiniGame();
+                }, 1000);
+            }
+        };
+
+        window.claimFinalPrize = function() {
+            changeScreen('offer'); // Pantalla final de venta
+        };
+
+        window.resetGame = function() {
+            state.name = "";
+            document.getElementById('player-name').value = "";
+            changeScreen('welcome');
+        };
+
+        function changeScreen(id) {
+            Object.values(screens).forEach(s => s.classList.add('hidden'));
+            screens[id].classList.remove('hidden');
+        }
+
+        // --- FONDO ---
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let parts = [];
+        function rs() { canvas.width=window.innerWidth; canvas.height=window.innerHeight; }
+        window.onresize = rs; rs();
+        function mkP() { parts.push({x:Math.random()*canvas.width, y:-10, s:Math.random()*10+2, v:Math.random()*2+1, c:['#FF0','#F00','#0F0','#00F'][Math.floor(Math.random()*4)]}); }
+        function loop() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            parts.forEach((p,i)=>{
+                p.y+=p.v; ctx.fillStyle=p.c; ctx.fillRect(p.x,p.y,p.s,p.s);
+                if(p.y>canvas.height) parts.splice(i,1);
+            });
+            requestAnimationFrame(loop);
+        }
+        setInterval(mkP,300); loop();
+
+    </script>
+</body>
+</html>
